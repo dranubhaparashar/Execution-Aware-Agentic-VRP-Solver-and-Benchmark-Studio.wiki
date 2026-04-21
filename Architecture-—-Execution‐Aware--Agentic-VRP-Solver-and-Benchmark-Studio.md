@@ -8,17 +8,17 @@
 2. [Top-Level Data Flow](#2-top-level-data-flow)
 3. [File Structure and Responsibilities](#3-file-structure-and-responsibilities)
 4. [Input Data Model](#4-input-data-model)
-5. [Agent Layer — base_engine.py](#5-agent-layer--base_enginepy)
+5. [Agent Layer](#5-agent-layer)
 6. [Scenario Engine — 18 Scenarios](#6-scenario-engine--18-scenarios)
 7. [Solver Backend Architecture](#7-solver-backend-architecture)
 8. [OR-Tools Execution-Aware — Split-Solve Deep Dive](#8-or-tools-execution-aware--split-solve-deep-dive)
 9. [Locked-Prefix Mechanism](#9-locked-prefix-mechanism)
-10. [Agentic AI Layer — vrp_agent.py](#10-agentic-ai-layer--vrp_agentpy)
+10. [Agentic AI Layer](#10-agentic-ai-layer)
 11. [Gemini Agent Loop](#11-gemini-agent-loop)
-12. [8 Agent Tools](#12-8-agent-tools)
-13. [4 Agentic Behaviors](#13-4-agentic-behaviors)
+12. [Eight Agent Tools](#12-eight-agent-tools)
+13. [Four Agentic Behaviors](#13-four-agentic-behaviors)
 14. [Output Bundle Structure](#14-output-bundle-structure)
-15. [Streamlit UI — Tab Architecture](#15-streamlit-ui--tab-architecture)
+15. [Streamlit UI Tab Architecture](#15-streamlit-ui-tab-architecture)
 16. [Policy Weight System](#16-policy-weight-system)
 17. [BackendConfig Parameters](#17-backendconfig-parameters)
 18. [Benchmark Results](#18-benchmark-results)
@@ -28,48 +28,44 @@
 
 ## 1. System Overview
 
-The studio is a three-layer system:
-
-- **UI layer** — Streamlit app with 6 tabs including an AI Agent chat interface
-- **Orchestration layer** — `VRPOrchestrator` using Google Gemini 2.0 Flash with function-calling for agentic behavior
-- **Solver layer** — 8 VRP solver backends covering greedy, metaheuristic, constraint programming, and cloud-API approaches
+Three-layer architecture: UI, Orchestration, and Solver.
 
 ```mermaid
 graph TB
-    U([User]) -->|plain English / click| ST[Streamlit app.py<br/>6 tabs · progress callbacks · artifact I/O]
-    EV([Real-time events<br/>sick · urgent · cancel · shift]) -->|reactive trigger| ST
+    U([User]) --> ST[Streamlit app.py\n6 tabs · artifact IO]
+    EV([Reactive Events\nsick · urgent · cancel]) --> ST
 
-    ST -->|BackendConfig + inputs| ORC[VRPOrchestrator<br/>vrp_agent.py<br/>Gemini 2.0 Flash · FREE]
-    ST -->|run_backend_suite| CBS[compare_backends.py<br/>8 solver backends · 5,438 lines]
+    ST --> ORC[VRPOrchestrator\nvrp_agent.py\nGemini 2.0 Flash FREE]
+    ST --> CBS[compare_backends.py\n8 solver backends]
 
-    ORC -->|function-calling tool calls| CBS
-    ORC -->|reads existing bundles| STORE[(agent.results<br/>in-memory store)]
-    CBS -->|_build_common_bundle| STORE
+    ORC --> CBS
+    ORC --> STORE[(agent.results\nin-memory store)]
+    CBS --> STORE
 
-    CBS -->|calls agents| BE[base_engine.py<br/>IntakeAgent · PolicyAgent<br/>AssignmentAgent · ScenarioAgent<br/>ExplainAgent]
+    CBS --> BE[base_engine.py\nIntakeAgent · PolicyAgent\nAssignmentAgent · ScenarioAgent\nExplainAgent]
 
-    STORE -->|display| ST
-    CBS -->|build_compare_excel| XL[/Excel .xlsx\]
-    CBS -->|save_backend_artifacts| ART[/notebook_artifacts/\]
+    STORE --> ST
+    CBS --> XL[Excel xlsx]
+    CBS --> ART[notebook artifacts]
 
     style ORC fill:#E1F5EE,stroke:#0F6E56,color:#085041
     style CBS fill:#E6F1FB,stroke:#185FA5,color:#0C447C
-    style BE  fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    style ST  fill:#EAF3DE,stroke:#3B6D11,color:#27500A
+    style BE fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    style ST fill:#EAF3DE,stroke:#3B6D11,color:#27500A
 ```
 
 ---
 
 ## 2. Top-Level Data Flow
 
-Every backend run follows the same pipeline regardless of which solver is chosen.
+Every backend run follows the same pipeline.
 
 ```mermaid
 flowchart LR
-    A[/"5 CSV files\n orders · routes\n depots · accounts\n goal_profiles"/]
-    --> B[load_inputs_from_uploads\nparse · coerce types\njoin accounts→orders]
+    A[5 CSV files\norders · routes\ndepots · accounts\ngoal_profiles]
+    --> B[load_inputs_from_uploads\nparse · coerce types\njoin accounts to orders]
     --> C[build_impacted_subset\ndepot filter\npriority sample · cap]
-    --> D[ScenarioAgent.apply\nmutate orders/routes\nper scenario_key]
+    --> D[ScenarioAgent.apply\nmutate orders and routes\nper scenario_key]
     --> E{Backend\nSolver}
 
     E --> F1[OR-Tools EA]
@@ -82,9 +78,9 @@ flowchart LR
     E --> F8[Esri]
 
     F1 & F2 & F3 & F4 & F5 & F6 & F7 & F8
-    --> G[_build_common_bundle\nconcat scenario results]
-    --> H[/"Output Bundle\n8 DataFrames"/]
-    --> I[Streamlit UI\n+ Excel export\n+ route maps]
+    --> G[_build_common_bundle\nconcat 18 scenario results]
+    --> H[Output Bundle\n8 DataFrames]
+    --> I[Streamlit UI\nExcel export\nroute maps]
 ```
 
 ---
@@ -92,44 +88,43 @@ flowchart LR
 ## 3. File Structure and Responsibilities
 
 ```mermaid
-graph LR
-    subgraph "app.py  ~809 lines"
-        AP1[Sidebar config → BackendConfig]
+graph TB
+    subgraph APP["app.py  809 lines"]
+        AP1[Sidebar config to BackendConfig]
         AP2[run_backend_suite call]
-        AP3[6 tabs: Overview · KPI · Map\nScenario Tables · Export · AI Agent]
+        AP3[6 tabs: Overview KPI Map\nScenario Tables Export AI Agent]
         AP4[Progress callbacks]
-        AP5[Artifact save/load]
+        AP5[Artifact save and load]
     end
 
-    subgraph "base_engine.py  ~933 lines"
+    subgraph BASE["base_engine.py  933 lines"]
         BE1[load_inputs_from_uploads]
         BE2[build_impacted_subset]
         BE3[haversine_km]
         BE4[goal_weights · PolicyAgent]
         BE5[IntakeAgent · AssignmentAgent]
         BE6[ScenarioAgent · ExplainAgent]
-        BE7[render_route_map · Folium]
-        BE8[DEFAULT_SCENARIOS · 18 items]
+        BE7[render_route_map Folium]
+        BE8[DEFAULT_SCENARIOS 18 items]
     end
 
-    subgraph "compare_backends.py  ~5438 lines"
+    subgraph CBS["compare_backends.py  5438 lines"]
         CB1[BackendConfig dataclass]
-        CB2[8 run_* backend functions]
-        CB3[_prepare_locked_prefixes]
-        CB4[_build_common_bundle]
-        CB5[_ortools_ea_solve_scenario]
-        CB6[_hybrid_* 15 helpers]
-        CB7[OSRMClient · cache]
+        CB2[8 run backend functions]
+        CB3[prepare_locked_prefixes]
+        CB4[build_common_bundle]
+        CB5[ortools_ea_solve_scenario]
+        CB6[hybrid helpers 15 functions]
+        CB7[OSRMClient with cache]
         CB8[build_compare_excel]
-        CB9[save/load_backend_artifacts]
     end
 
-    subgraph "vrp_agent.py  ~960 lines"
+    subgraph AGENT["vrp_agent.py  960 lines"]
         VA1[VRPOrchestrator class]
         VA2[Gemini 2.0 Flash client]
-        VA3[8 tool definitions + implementations]
-        VA4[_run_agent_loop agentic loop]
-        VA5[_build_gemini_tools converter]
+        VA3[8 tool definitions]
+        VA4[run_agent_loop]
+        VA5[build_gemini_tools converter]
         VA6[SCENARIO_META · CONFIG_SUGGESTIONS]
     end
 
@@ -137,17 +132,15 @@ graph LR
     AP2 --> CB2
     AP3 --> VA1
     BE5 --> CB2
-    BE6 --> CB2
     CB2 --> CB4
     VA1 --> CB2
-    VA4 --> VA3
 ```
 
 ---
 
 ## 4. Input Data Model
 
-Five CSV files are required. `accounts.csv` is joined to orders to add `GoalProfile`.
+Five CSV files required. accounts.csv joins to orders via AccountId.
 
 ```mermaid
 erDiagram
@@ -162,16 +155,13 @@ erDiagram
         int SLAFlag
         string PreferredDepot
         string SpecialtyNames
-        float MaxViolationTime1
         string AccountId FK
         string WorkType
-        string GoalProfile
     }
 
     ROUTES {
         string Name PK
         string StartDepotName FK
-        string EndDepotName
         datetime EarliestStartTime
         datetime LatestStartTime
         int MaxOrderCount
@@ -203,118 +193,106 @@ erDiagram
     ORDERS ||--o{ ACCOUNTS : "AccountId join"
     ACCOUNTS }o--|| GOAL_PROFILES : "GoalProfile"
     ROUTES }o--|| DEPOTS : "StartDepotName"
-    ORDERS }o--o{ DEPOTS : "PreferredDepot"
 ```
 
 ---
 
-## 5. Agent Layer — base_engine.py
+## 5. Agent Layer
 
-Five agents handle distinct responsibilities. They are instantiated once per backend run.
+Five agents in base_engine.py, each with a distinct responsibility.
 
 ```mermaid
-classDiagram
-    class IntakeAgent {
-        +validate_inputs(orders, routes, depots, accounts) dict
-        +order_count int
-        +route_count int
-        +depot_count int
-    }
+graph TB
+    subgraph IA["IntakeAgent"]
+        IA1[validate inputs]
+        IA2[count orders · routes · depots]
+        IA3[raise error on missing columns]
+    end
 
-    class PolicyAgent {
-        +weights_for_order(order, goal_profiles_df) dict
-        +goal_weights(profile_name, override) dict
-        +travel float
-        +rating float
-        +sla float
-        +overtime float
-        +skill float
-        +priority float
-    }
+    subgraph PA["PolicyAgent"]
+        PA1[weights_for_order]
+        PA2[travel · rating · sla]
+        PA3[overtime · skill · priority]
+        PA4[reads GoalProfile from order]
+    end
 
-    class AssignmentAgent {
-        +assign_orders(orders, routes, depots, config) bundle
-        +score_route(order, route, weights) float
-        +nearest_neighbour_sequence(stops) list
-        +two_opt(route_stops) list
-    }
+    subgraph AA["AssignmentAgent"]
+        AA1[assign_orders]
+        AA2[score each route per order]
+        AA3[nearest neighbour sequence]
+        AA4[optional 2-opt refinement]
+        AA5[sort by SLAFlag then Priority]
+    end
 
-    class ScenarioAgent {
-        +apply(scenario_key, orders, routes) tuple
-        +eas_1(orders, routes) tuple
-        +eas_2(orders) DataFrame
-        +eas_3(orders) DataFrame
-        +rt_1(orders) DataFrame
-        +rt_2(orders) DataFrame
-        +rt_3(orders) DataFrame
-        +rt_4(routes) DataFrame
-        +rt_6(routes) DataFrame
-        +rt_7(orders, routes) tuple
-    }
+    subgraph SA["ScenarioAgent"]
+        SA1[apply scenario_key mutation]
+        SA2[EAS: shift time windows]
+        SA3[RT: inject cancel delay sick]
+        SA4[GB: override goal weights]
+    end
 
-    class ExplainAgent {
-        +actions_for(scenario_key) list
-        +ACTION_MAP dict
-    }
+    subgraph EA["ExplainAgent"]
+        EA1[actions_for scenario_key]
+        EA2[returns human-readable list]
+        EA3[powers Scenario Actions tab]
+    end
 
-    AssignmentAgent --> PolicyAgent : uses weights
-    ScenarioAgent --> AssignmentAgent : mutates inputs for
+    AA --> PA
+    SA --> AA
 ```
 
 ---
 
 ## 6. Scenario Engine — 18 Scenarios
 
-The `DEFAULT_SCENARIOS` list drives all 18 runs. Each backend iterates over this list.
-
 ```mermaid
 graph TB
-    ROOT((18 Scenarios)) --> BASE_GRP[BASE]
-    ROOT --> EAS_GRP[EAS<br/>Execution-Aware]
-    ROOT --> RT_GRP[RT<br/>Real-Time]
-    ROOT --> GB_GRP[GB<br/>Goal-Based]
+    ROOT((18 Scenarios)) --> BASE_G[BASE]
+    ROOT --> EAS_G[EAS\nExecution-Aware]
+    ROOT --> RT_G[RT\nReal-Time]
+    ROOT --> GB_G[GB\nGoal-Based]
 
-    BASE_GRP --> B1[BASE<br/>Baseline solve<br/>No mutation]
+    BASE_G --> B1[BASE\nBaseline solve\nNo mutation]
 
-    EAS_GRP --> E1[EAS_1<br/>TimeWindow shifted +60 min]
-    EAS_GRP --> E2[EAS_2<br/>ServiceTime +40 min]
-    EAS_GRP --> E3[EAS_3<br/>PreferredDepot changed<br/>Priority raised to 5]
-    EAS_GRP --> E4[EAS_4<br/>Downstream cascade]
+    EAS_G --> E1[EAS_1\nTimeWindow plus 60 min]
+    EAS_G --> E2[EAS_2\nServiceTime plus 40 min]
+    EAS_G --> E3[EAS_3\nPreferredDepot changed\nPriority raised to 5]
+    EAS_G --> E4[EAS_4\nDownstream cascade]
 
-    RT_GRP --> R1[RT_1<br/>Inject urgent order<br/>Priority=5 SLAFlag=1]
-    RT_GRP --> R2[RT_2<br/>Drop top-priority order<br/>Cancellation]
-    RT_GRP --> R3[RT_3<br/>ServiceTime x1.35<br/>3 orders]
-    RT_GRP --> R4[RT_4<br/>Shift start +90 min<br/>Capacity -6]
-    RT_GRP --> R5[RT_5<br/>Location hours shrink<br/>3 orders]
-    RT_GRP --> R6[RT_6<br/>Drop top-rated route<br/>Technician sick]
-    RT_GRP --> R7[RT_7<br/>EAS2 + EAS1 + RT4<br/>Combined]
+    RT_G --> R1[RT_1\nInject urgent order\nPriority 5 SLAFlag 1]
+    RT_G --> R2[RT_2\nDrop top-priority order]
+    RT_G --> R3[RT_3\nServiceTime x1.35 on 3 orders]
+    RT_G --> R4[RT_4\nShift start plus 90 min\nCapacity minus 6]
+    RT_G --> R5[RT_5\nLocation hours shrink]
+    RT_G --> R6[RT_6\nDrop top-rated route\nTechnician sick]
+    RT_G --> R7[RT_7\nEAS2 plus EAS1 plus RT4]
 
-    GB_GRP --> G1[GB_1<br/>travel=2.2<br/>Minimize travel]
-    GB_GRP --> G2[GB_2<br/>rating=2.2<br/>Prefer rated techs]
-    GB_GRP --> G3[GB_3<br/>skill=2.6<br/>Prefer specialised]
-    GB_GRP --> G4[GB_4<br/>sla=2.8<br/>Maximize SLA]
-    GB_GRP --> G5[GB_5<br/>overtime=3.0<br/>Reduce overtime]
-    GB_GRP --> G6[GB_6<br/>Customer weights<br/>goal_profiles.csv]
+    GB_G --> G1[GB_1\ntravel 2.2\nMinimize travel]
+    GB_G --> G2[GB_2\nrating 2.2\nPrefer rated techs]
+    GB_G --> G3[GB_3\nskill 2.6\nPrefer specialised]
+    GB_G --> G4[GB_4\nsla 2.8\nMaximize SLA]
+    GB_G --> G5[GB_5\novertime 3.0\nReduce overtime]
+    GB_G --> G6[GB_6\nCustomer weights\ngoal_profiles.csv]
 
     style ROOT fill:#E1F5EE,stroke:#0F6E56,color:#085041
-    style EAS_GRP fill:#E6F1FB,stroke:#185FA5,color:#0C447C
-    style RT_GRP fill:#FAEEDA,stroke:#854F0B,color:#633806
-    style GB_GRP fill:#EAF3DE,stroke:#3B6D11,color:#27500A
+    style EAS_G fill:#E6F1FB,stroke:#185FA5,color:#0C447C
+    style RT_G fill:#FAEEDA,stroke:#854F0B,color:#633806
+    style GB_G fill:#EAF3DE,stroke:#3B6D11,color:#27500A
 ```
 
 ---
 
 ## 7. Solver Backend Architecture
 
-All 8 backends share the same entry signature and return the same output bundle via `_build_common_bundle`.
+All 8 backends share the same entry signature and return the same output bundle.
 
 ```mermaid
 graph TB
-    BS[run_backend_suite\nbackends: List[str]\nconfig: BackendConfig]
+    BS[run_backend_suite\nbackends list\nconfig BackendConfig]
 
-    BS --> B1[run_current_backend\nGreedy + 2-opt\n22s · violations]
-    BS --> B2[run_hybrid_execution_aware_backend\nRegret + rolling repair\n1790s · zero violations]
-    BS --> B3[run_adaptive_execution_aware_metaheuristic_backend\nMulti-candidate regret\n6472s · zero violations · best quality]
+    BS --> B1[run_current_backend\nGreedy plus 2-opt\n22s · violations]
+    BS --> B2[run_hybrid_execution_aware_backend\nRegret plus rolling repair\n1790s · zero violations]
+    BS --> B3[run_adaptive_execution_aware_backend\nMulti-candidate regret\n6472s · zero violations]
     BS --> B4[run_osrm_backend\nRoad-routed greedy\n4949s · violations]
     BS --> B5[run_pyvrp_backend\nPyVRP metaheuristic\n545s · ignores TW]
     BS --> B6[run_ortools_backend\nCVRPTW GLS\n868s · zero violations]
@@ -323,7 +301,7 @@ graph TB
 
     B1 & B2 & B3 & B4 & B5 & B6 & B7 & B8
     --> CBC[_build_common_bundle\nconcat 18 scenario results]
-    --> OUT[/"Output Bundle\nscenario_summary\nroute_output_all\nstop_output_all\norder_output_all\nscenario_actions\nscenario_timings\nrequirement_checklist\nrun_meta"/]
+    --> OUT[Output Bundle\nscenario_summary\nroute_output_all\nstop_output_all\norder_output_all\nscenario_actions\nscenario_timings\nrun_meta]
 
     style B7 fill:#EAF3DE,stroke:#3B6D11,color:#27500A
 ```
@@ -332,45 +310,45 @@ graph TB
 
 ## 8. OR-Tools Execution-Aware — Split-Solve Deep Dive
 
-The key innovation: locked orders never enter the OR-Tools model. This avoids infeasibility from 130+ zero-slack time constraints.
+The key innovation: locked orders never enter the OR-Tools model.
 
 ```mermaid
 flowchart TD
     A([scenario_orders\nscenario_routes\nlocked_prefixes]) --> B
 
-    B[Step 1 · Separate\nlocked_order_ids = union of all\nOrderIds in locked_prefixes\nopen_orders_df = orders NOT in locked set]
+    B[Step 1 Separate\nlocked_order_ids = all OrderIds in locked_prefixes\nopen_orders_df = orders NOT in locked set]
 
-    B --> C[Step 2 · Anchor each vehicle\nFor each route r:\nif locked prefix non-empty:\n  anchor = last_locked_stop position + depart_min\nelse:\n  anchor = depot_lat/lon + EarliestStartTime]
+    B --> C[Step 2 Anchor each vehicle\nif locked prefix exists:\n  anchor = last locked stop position plus depart_min\nelse:\n  anchor = depot lat lon plus EarliestStartTime]
 
-    C --> D[Step 3 · Build OR-Tools model\nNodes = anchor_nodes + open_order_nodes ONLY\nCapacity = MaxOrderCount - n_locked\nShift window = remaining after locked work\nPATH_CHEAPEST_ARC + GUIDED_LOCAL_SEARCH\nFull ortools_max_runtime_seconds budget]
+    C --> D[Step 3 Build OR-Tools model\nNodes = anchor nodes plus open order nodes ONLY\nCapacity = MaxOrderCount minus n_locked\nShift window = remaining after locked work\nPATH_CHEAPEST_ARC plus GUIDED_LOCAL_SEARCH]
 
     D --> E{Solution\nfound?}
 
-    E -->|yes| F[Step 4 · Merge output\nlocked stops → copy verbatim from baseline\nopen stops → from OR-Tools solution\nRecompute timing from anchor position/time\nSequences unified: locked prefix + open suffix]
+    E -->|yes| F[Step 4 Merge output\nlocked stops copy verbatim from baseline\nopen stops from OR-Tools solution\nrecompute timing from anchor]
 
-    E -->|no / partial| G[Step 5 · Greedy fallback\nFor every order not in assigned_route_map:\n  Find nearest route with remaining capacity\n  Append stop with computed arrival/depart\nGuarantees AssignedOrders == total_orders ALWAYS]
+    E -->|no or partial| G[Step 5 Greedy fallback\nFor every unassigned order:\n  find nearest route with capacity\n  append with computed timing\nGuarantees 100 percent assignment always]
 
     F --> G
-    G --> H([Return merged result\n150/150 assigned\n0 late minutes\n0 overtime])
+    G --> H([Result\n150 of 150 assigned\n0 late minutes\n0 overtime])
 
     style H fill:#EAF3DE,stroke:#3B6D11,color:#27500A
     style D fill:#E6F1FB,stroke:#185FA5,color:#0C447C
 ```
 
-### Why naive pinning fails vs split-solve
+### Why naive pinning fails
 
 ```mermaid
 graph LR
-    subgraph "naive approach — FAILS"
-        N1[Submit all 150 orders\n130 with zero-slack TW\n+ 10 open orders]
-        --> N2[PATH_CHEAPEST_ARC\nmust satisfy 130 exact\ntime constraints simultaneously]
-        --> N3[Infeasible first solution\n→ 0 orders assigned]
+    subgraph FAILS["Naive approach — FAILS"]
+        N1[Submit all 150 orders\n130 with zero-slack TW\nplus 10 open orders]
+        --> N2[PATH_CHEAPEST_ARC\nmust satisfy 130 exact\ntime constraints at once]
+        --> N3[Infeasible first solution\n0 orders assigned]
     end
 
-    subgraph "split-solve — WORKS"
-        S1[Submit only 10\nopen orders to OR-Tools\nSmall problem, full budget]
+    subgraph WORKS["Split-solve — WORKS"]
+        S1[Submit only 10\nopen orders to OR-Tools\nSmall problem full budget]
         --> S2[PATH_CHEAPEST_ARC\ntrivially finds first solution\nGLS searches deeply]
-        --> S3[150/150 assigned\n0 violations\n1-3km better than plain OR-Tools]
+        --> S3[150 of 150 assigned\n0 violations\n1 to 3 km better than plain OR-Tools]
     end
 ```
 
@@ -378,150 +356,130 @@ graph LR
 
 ## 9. Locked-Prefix Mechanism
 
-`_prepare_locked_prefixes()` determines which stops on each route are stable and can be frozen before re-optimisation.
+`_prepare_locked_prefixes()` determines which stops are stable and can be frozen.
 
 ```mermaid
 flowchart TD
-    IN([baseline_result\nscenario_orders\nscenario_routes\nsubset_orders]) --> A
+    IN([baseline_result\nscenario_orders\nscenario_routes]) --> A
 
-    A[_changed_order_ids\ncompare baseline vs scenario\n→ changed · added · removed sets]
-    --> B[_changed_route_names\nroutes that changed\nor were removed]
-    --> C[Build impacted_route_names\n= changed_routes ∪ removed_routes\n∪ routes containing changed orders]
+    A[changed_order_ids\ncompare baseline vs scenario\nchanged · added · removed sets]
+    --> B[changed_route_names\nroutes that changed\nor were removed]
+    --> C[Build impacted_route_names\nchanged routes\nplus routes with changed orders]
 
-    C --> D{For each route\nin baseline stops}
+    C --> D{For each route\nin baseline}
 
-    D -->|route in impacted set| E[Empty prefix\nFull re-solve on this route]
-    D -->|no changes at all| F[Full prefix\nfully_locked_routes set\nCopy verbatim · no solver needed]
-    D -->|partial impact| G[Prefix up to\nfirst impacted sequence number\nLock stops before impact point]
+    D -->|impacted| E[Empty prefix\nFull re-solve on this route]
+    D -->|no changes| F[Full prefix\nfully_locked_routes\nCopy verbatim]
+    D -->|partial| G[Prefix up to\nfirst impacted sequence\nLock stops before that point]
 
-    E & F & G --> H{Special case:\nRT_1 / RT_6 / RT_7?}
+    E & F & G --> H{Special case\nRT_1 RT_6 RT_7?}
 
-    H -->|yes| I[_nearest_route_names\nFind top-3 routes nearest\nto new/changed orders\nUnlock their last 2 stops]
-    H -->|no| J
+    H -->|yes| I[nearest_route_names\nFind top 3 routes nearest\nto new or changed orders\nUnlock their last 2 stops]
+    H -->|no| J[Output\nlocked_prefixes Dict\nfully_locked_routes set\nlocked_order_ids set\nimpacted_route_names set]
 
-    I --> J[Output dict:\nlocked_prefixes: Dict route→DataFrame\nfully_locked_routes: set\nlocked_order_ids: set\nchanged_order_ids: set\nimpacted_route_names: set]
+    I --> J
 ```
 
 ---
 
-## 10. Agentic AI Layer — vrp_agent.py
+## 10. Agentic AI Layer
 
-`VRPOrchestrator` is the core class. It wraps Google Gemini 2.0 Flash with function-calling and exposes all VRP operations as tools the LLM can invoke autonomously.
+`VRPOrchestrator` wraps Gemini 2.0 Flash with function-calling.
 
 ```mermaid
-classDiagram
-    class VRPOrchestrator {
-        +inputs Dict
-        +config BackendConfig
-        +results Dict
-        +progress_cb Callable
-        -chat_session ChatSession
-        -tool_calls_log List
-        -genai GenerativeModel
-        -model GenerativeModel
-        +chat(user_message) str
-        +handle_event(scenario_key, reason) str
-        +autonomous_improve(backend_name) str
-        +reset_conversation() void
-        +get_tool_calls_log() list
-        -run_agent_loop(user_message) str
-        -build_system_prompt() str
-        -build_gemini_tools() list
-        -dispatch_tool(name, input) Any
-        -tool_get_scenario_list() dict
-        -tool_explain_scenario(key) dict
-        -tool_analyze_results(backend, scenario) dict
-        -tool_detect_violations(backend, scenario) dict
-        -tool_compare_backends(scenario, priority) dict
-        -tool_suggest_config(goal, backend) dict
-        -tool_run_backend(backend, config) dict
-        -tool_trigger_reoptimization(backend, reason) dict
-    }
+graph TB
+    subgraph ORC["VRPOrchestrator — vrp_agent.py"]
+        subgraph PUB["Public methods"]
+            M1[chat user_message]
+            M2[handle_event scenario_key reason]
+            M3[autonomous_improve backend_name]
+            M4[reset_conversation]
+            M5[get_tool_calls_log]
+        end
 
-    class SCENARIO_META {
-        +18 scenario entries
-        +id string
-        +label string
-        +area string
-        +mutation string
-    }
+        subgraph PRIV["Private methods"]
+            P1[run_agent_loop]
+            P2[build_system_prompt]
+            P3[build_gemini_tools]
+            P4[dispatch_tool]
+        end
 
-    class CONFIG_SUGGESTIONS {
-        +reduce_distance dict
-        +eliminate_violations dict
-        +faster_runtime dict
-        +more_assignments dict
-        +reduce_routes dict
-    }
+        subgraph TOOLS["8 Tool implementations"]
+            T1[tool_get_scenario_list]
+            T2[tool_explain_scenario]
+            T3[tool_analyze_results]
+            T4[tool_detect_violations]
+            T5[tool_compare_backends]
+            T6[tool_suggest_config]
+            T7[tool_run_backend]
+            T8[tool_trigger_reoptimization]
+        end
+    end
 
-    class TOOLS {
-        +8 tool definitions
-        +JSON Schema format
-        +Gemini FunctionDeclaration
-    }
+    META[SCENARIO_META\n18 entries\nid label area mutation]
+    SUGG[CONFIG_SUGGESTIONS\nreduce_distance\neliminate_violations\nfaster_runtime\nmore_assignments\nreduce_routes]
+    TDEF[TOOLS list\n8 JSON Schema definitions\nconverted to Gemini FunctionDeclaration]
 
-    VRPOrchestrator --> SCENARIO_META : reads
-    VRPOrchestrator --> CONFIG_SUGGESTIONS : reads for suggest_config
-    VRPOrchestrator --> TOOLS : registers with Gemini
+    ORC --> META
+    ORC --> SUGG
+    ORC --> TDEF
 ```
 
 ---
 
 ## 11. Gemini Agent Loop
 
-The `_run_agent_loop()` method runs until Gemini returns pure text (no more function calls) or hits 10 iterations.
+`_run_agent_loop()` runs until Gemini returns pure text or hits 10 iterations.
 
 ```mermaid
 sequenceDiagram
     participant U as User / app.py
     participant O as VRPOrchestrator
     participant G as Gemini 2.0 Flash
-    participant T as Tool (Python fn)
+    participant T as Tool Python fn
 
     U->>O: chat("Which backend for SLA?")
-    O->>O: start_chat() if no session
+    O->>O: start_chat if no session
 
     loop Up to 10 iterations
-        O->>G: send_message(user_message or FunctionResponse)
+        O->>G: send_message user_message or FunctionResponse
         G-->>O: response with FunctionCall parts
 
         alt FunctionCall present
-            O->>O: _dispatch_tool(name, args)
+            O->>O: dispatch_tool name args
             O->>T: execute tool function
             T-->>O: JSON result dict
-            O->>O: append to _tool_calls_log
-            O->>G: FunctionResponse(name, result)
+            O->>O: append to tool_calls_log
+            O->>G: FunctionResponse name result
         else Pure text response
             O-->>U: return final_text
         end
     end
 
-    note over O,G: Tools called in this example:<br/>1. compare_backends(scenario="BASE", priority="no_violations")<br/>2. analyze_results(backend="OR-Tools EA")<br/>3. Returns: "OR-Tools EA wins — 150/150, 0 late, 232km avg"
+    note over O,G: Example chain\n1. compare_backends scenario BASE priority no_violations\n2. analyze_results backend OR-Tools EA\n3. Returns OR-Tools EA wins 150 of 150 0 late 232km
 ```
 
 ---
 
 ## 12. Eight Agent Tools
 
-Each tool maps 1:1 to a Python method. Gemini decides which to call based on the user's intent.
-
 ```mermaid
 graph LR
-    subgraph "Discovery tools"
+    subgraph DISC["Discovery tools"]
         T1[get_scenario_list\nno params\nreturns 18 scenario IDs]
-        T2[explain_scenario\nscenario_key\nreturns label · area · mutation]
+        T2[explain_scenario\nscenario_key\nreturns label area mutation]
     end
 
-    subgraph "Analysis tools"
-        T3[analyze_results\nbackend · scenario\nreturns dist · late · OT · routes · runtime]
-        T4[detect_violations\nbackend · scenario · type\nreturns late routes · late orders · amounts]
+    subgraph ANAL["Analysis tools"]
+        T3[analyze_results\nbackend · scenario\nreturns dist late OT routes runtime]
+        T4[detect_violations\nbackend · scenario · type\nreturns late routes and orders]
         T5[compare_backends\nscenario · priority\nreturns ranked table with winner]
     end
 
-    subgraph "Action tools"
-        T6[suggest_config\ngoal · current_backend\nreturns BackendConfig overrides + reasoning]
-        T7[run_backend\nbackend_name · config_overrides\ntriggers live solve · returns summary metrics]
-        T8[trigger_reoptimization\nbackend · reason · scenario\nre-runs with improved config · before/after diff]
+    subgraph ACT["Action tools"]
+        T6[suggest_config\ngoal · current_backend\nreturns BackendConfig overrides]
+        T7[run_backend\nbackend · config_overrides\nlive solve returns metrics]
+        T8[trigger_reoptimization\nbackend · reason · scenario\nre-runs before and after diff]
     end
 
     style T7 fill:#EAF3DE,stroke:#3B6D11,color:#27500A
@@ -532,15 +490,15 @@ graph LR
 
 ```mermaid
 flowchart TD
-    Q([User message]) --> A{Intent type}
+    Q([User message]) --> A{Intent}
 
-    A -->|which backend / best / recommend| C1[compare_backends\npriority=balanced or from context]
-    A -->|violations / late / overtime| C2[detect_violations\nthen trigger_reoptimization if bad]
-    A -->|run / try / test X| C3[run_backend\nbackend_name from message]
-    A -->|config / settings / improve| C4[suggest_config\ngoal inferred from context]
-    A -->|what is / explain / scenario| C5[explain_scenario\nget_scenario_list if ID unknown]
-    A -->|analyze / summarize / results| C6[analyze_results\nbackend=all if not specified]
-    A -->|fix / reoptimize / better| C7[detect_violations → trigger_reoptimization\nautonomous chain]
+    A -->|which backend best recommend| C1[compare_backends]
+    A -->|violations late overtime| C2[detect_violations\nthen trigger_reoptimization]
+    A -->|run try test| C3[run_backend]
+    A -->|config settings improve| C4[suggest_config]
+    A -->|what is explain scenario| C5[explain_scenario]
+    A -->|analyze summarize results| C6[analyze_results]
+    A -->|fix reoptimize better| C7[detect_violations\nthen trigger_reoptimization]
 ```
 
 ---
@@ -549,36 +507,36 @@ flowchart TD
 
 ```mermaid
 graph TB
-    subgraph "Behavior 1 · Natural language"
-        NL1[User: 'Which backend for SLA?']
-        --> NL2[Agent calls compare_backends\nscenario=BASE priority=no_violations]
-        --> NL3[Agent calls analyze_results\nfor top-ranked backend]
-        --> NL4[Returns: ranked table\nplain English explanation]
+    subgraph B1["Behavior 1 Natural language"]
+        NL1[User: Which backend for SLA?]
+        --> NL2[Agent calls compare_backends\nscenario BASE priority no_violations]
+        --> NL3[Agent calls analyze_results\nfor top backend]
+        --> NL4[Returns ranked table\nwith plain English explanation]
     end
 
-    subgraph "Behavior 2 · Autonomous re-optimization"
-        AR1[User: 'Fix violations in Greedy']
-        --> AR2[Agent calls detect_violations\nbackend=Greedy]
-        --> AR3[Agent calls suggest_config\ngoal=eliminate_violations]
-        --> AR4[Agent calls trigger_reoptimization\nwith suggested overrides]
-        --> AR5[Returns: before/after comparison\nimproved=True/False]
+    subgraph B2["Behavior 2 Autonomous re-optimization"]
+        AR1[User: Fix violations in Greedy]
+        --> AR2[Agent calls detect_violations\nbackend Greedy]
+        --> AR3[Agent calls suggest_config\ngoal eliminate_violations]
+        --> AR4[Agent calls trigger_reoptimization]
+        --> AR5[Returns before and after comparison]
     end
 
-    subgraph "Behavior 3 · Multi-step reasoning"
-        MS1[User: 'Run OR-Tools EA and Adaptive\nwhich is better?']
+    subgraph B3["Behavior 3 Multi-step reasoning"]
+        MS1[User: Run OR-Tools EA and Adaptive\nwhich is better?]
         --> MS2[Agent calls run_backend OR-Tools EA]
         --> MS3[Agent calls run_backend Adaptive]
         --> MS4[Agent calls compare_backends]
-        --> MS5[Returns: ranked comparison\nwith reasoning]
+        --> MS5[Returns ranked comparison]
     end
 
-    subgraph "Behavior 4 · Real-time reactive"
+    subgraph B4["Behavior 4 Real-time reactive"]
         RT1[Button: Technician sick RT_6]
-        --> RT2[handle_event called\nscenario_key=RT_6]
+        --> RT2[handle_event called\nscenario_key RT_6]
         --> RT3[Agent calls explain_scenario RT_6]
         --> RT4[Agent calls run_backend OR-Tools EA]
         --> RT5[Agent calls analyze_results]
-        --> RT6[Returns: impact analysis\nre-routing recommendation]
+        --> RT6[Returns impact analysis\nand re-routing recommendation]
     end
 ```
 
@@ -586,122 +544,85 @@ graph TB
 
 ## 14. Output Bundle Structure
 
-Every backend returns an identical dict structure. All 8 DataFrames are available to the Streamlit UI and agent tools.
+Every backend returns the same dict structure from `_build_common_bundle()`.
 
 ```mermaid
 graph LR
-    B[_build_common_bundle] --> SS[scenario_summary\n18 rows × 11 cols\nAssignedOrders · UnassignedOrders\nRoutesUsed · TotalDistanceKm\nLateMinutes · OvertimeMinutes\nTotalTravelMinutes · Backend\nScenarioLabel · LockedOrders\nUnlockedOrders]
+    B[_build_common_bundle] --> SS[scenario_summary\n18 rows\nAssignedOrders UnassignedOrders\nRoutesUsed TotalDistanceKm\nLateMinutes OvertimeMinutes\nTotalTravelMinutes Backend]
 
-    B --> RO[route_output_all\nN_routes × 14 cols\nRouteName · StartDepotName\nAssignedOrders · StartTime · EndTime\nTotalDistanceKm · TotalTravelMinutes\nTotalServiceMinutes · LateMinutes\nOvertimeMinutes · TechnicianRating]
+    B --> RO[route_output_all\nper route per scenario\nRouteName StartDepotName\nAssignedOrders StartTime EndTime\nTotalDistanceKm LateMinutes\nOvertimeMinutes TechnicianRating]
 
-    B --> SO[stop_output_all\nN_stops × 16 cols\nScenario · RouteName · Sequence\nOrderId · OrderName\nLatitude · Longitude\nArrivalTime · ServiceStart · DepartTime\nLateMinutes · TravelMinutes\nServiceMinutes · Priority\nGoalProfile · SpecialtyNames]
+    B --> SO[stop_output_all\nper stop per scenario\nRouteName Sequence OrderId\nArrivalTime DepartTime\nLateMinutes TravelMinutes\nServiceMinutes Priority]
 
-    B --> OO[order_output_all\noriginal order cols +\nScenario · Area\nAssignedRouteName\nAssigned 0/1 · Reason]
+    B --> OO[order_output_all\noriginal cols plus\nAssignedRouteName\nAssigned 0 or 1\nReason string]
 
-    B --> SA[scenario_actions\nBackend · Scenario\nAction human-readable string]
+    B --> SA[scenario_actions\nBackend Scenario\nAction description]
 
-    B --> ST[scenario_timings\nBackend · Scenario\nScenarioLabel · RuntimeSeconds]
+    B --> ST[scenario_timings\nBackend Scenario\nRuntimeSeconds]
 
-    B --> RC[requirement_checklist\nall 18 scenarios\nRequirement · Status · Backend]
-
-    B --> RM[run_meta\nbackend name · subset counts\nconfig dict · repair_mode\nartifact paths]
+    B --> RM[run_meta\nbackend name\nconfig dict\nrepair_mode\nartifact paths]
 ```
 
 ---
 
-## 15. Streamlit UI — Tab Architecture
+## 15. Streamlit UI Tab Architecture
 
 ```mermaid
 graph TB
-    APP[app.py\nst.tabs 6 tabs] --> T0
+    APP[app.py\nst.tabs 6 tabs]
 
-    subgraph T0[Tab 0 · Overview]
-        O1[Backend run count metric]
-        O2[Scenarios per source metric]
-        O3[Uploaded order/route counts]
-        O4[scenario_summary table all backends]
-        O5[scenario_timings table]
-        O6[notebook_artifacts_root path]
-    end
+    APP --> T0[Tab 0 Overview\nbackend run count\nscenarios per source\norder and route counts\nscenario_summary table\nscenario_timings table]
 
-    subgraph T1[Tab 1 · KPI Comparison]
-        K1[Scenario selector dropdown]
-        K2[6 Plotly bar charts:\nAssignedOrders · RoutesUsed\nTotalDistanceKm · TotalTravelMinutes\nLateMinutes · RuntimeSeconds]
-        K3[One bar per backend per chart]
-    end
+    APP --> T1[Tab 1 KPI Comparison\nscenario selector\n6 Plotly bar charts\nAssignedOrders RoutesUsed\nTotalDistanceKm TotalTravelMinutes\nLateMinutes RuntimeSeconds]
 
-    subgraph T2[Tab 2 · Map Explorer]
-        M1[Backend + Scenario + Route selectors]
-        M2[Folium interactive map]
-        M3[Circular stop markers per route\n10-colour palette]
-        M4[Polylines connecting stops in sequence]
-        M5[Popup: OrderId · sequence · late min]
-        M6[Depot home icons · CartoDB basemap]
-    end
+    APP --> T2[Tab 2 Map Explorer\nbackend scenario route selectors\nFolium interactive map\nstop markers per route\npolylines in sequence\nOrderId popup with late min]
 
-    subgraph T3[Tab 3 · Scenario Tables]
-        S1[Backend + Scenario selectors]
-        S2[4 DataFrames: Summary · Actions\nRoutes · Stops]
-    end
+    APP --> T3[Tab 3 Scenario Tables\nbackend and scenario selectors\n4 DataFrames\nSummary Actions Routes Stops]
 
-    subgraph T4[Tab 4 · Export]
-        E1[build_compare_excel\nmulti-sheet XLSX download]
-        E2[One sheet group per backend:\n_summary · _routes · _stops · _timings]
-        E3[run_meta JSON display]
-    end
+    APP --> T4[Tab 4 Export\nbuild_compare_excel XLSX\none sheet group per backend\nrun_meta JSON display]
 
-    subgraph T5[Tab 5 · AI Agent]
-        A1[8 quick action buttons]
-        A2[4 reactive event buttons]
-        A3[st.chat_input conversation UI]
-        A4[Tool calls log expandable]
-        A5[Example prompts]
-        A6[VRPOrchestrator in session_state]
-    end
-
-    APP --> T1 & T2 & T3 & T4 & T5
+    APP --> T5[Tab 5 AI Agent\n8 quick action buttons\n4 reactive event buttons\nst.chat_input conversation\ntool calls log\nVRPOrchestrator in session_state]
 ```
 
 ---
 
 ## 16. Policy Weight System
 
-Assignment score drives greedy and hybrid backends. Lower score = better assignment.
+Assignment score drives greedy and hybrid backends. Lower score means better assignment.
 
 ```mermaid
 graph TB
-    subgraph "Score formula"
-        F["score =
-        travel   × dist_km
-        + rating   × (5.5 - technician_rating) × 10
-        + sla      × eta_pressure
-        + overtime × (overtime_risk / 60)
-        + skill    × skill_mismatch × 90-120
-        + depot_mismatch × 4
-        + load_ratio × 12-18
-        - priority × priority_reward"]
+    subgraph FORMULA["Score formula — lower is better"]
+        F1[travel weight x distance km]
+        F2[rating weight x 5.5 minus technician_rating x 10]
+        F3[sla weight x time window pressure]
+        F4[overtime weight x overtime risk div 60]
+        F5[skill weight x skill mismatch x 90 to 120]
+        F6[depot mismatch x 4]
+        F7[load ratio x 12 to 18]
+        F8[minus priority weight x priority reward]
     end
 
-    subgraph "Default weights"
-        W1[travel = 1.0\ndistance cost multiplier]
-        W2[rating = 0.4\ntechnician quality penalty]
-        W3[sla = 0.6\ntime-window pressure cost]
-        W4[overtime = 0.5\nshift overflow penalty]
-        W5[skill = 0.9\nspecialty mismatch penalty]
-        W6[priority = 0.4\npriority reward subtracted]
+    subgraph DEFAULTS["Default weights"]
+        W1[travel = 1.0]
+        W2[rating = 0.4]
+        W3[sla = 0.6]
+        W4[overtime = 0.5]
+        W5[skill = 0.9]
+        W6[priority = 0.4]
     end
 
-    subgraph "GB scenario overrides"
-        GB1[GB_1: travel=2.2 rating=0.1 sla=0.35]
-        GB2[GB_2: rating=2.2 travel=0.45]
-        GB3[GB_3: skill=2.6 travel=0.5]
-        GB4[GB_4: sla=2.8 overtime=0.9 priority=0.75]
-        GB5[GB_5: overtime=3.0 sla=1.1]
-        GB6[GB_6: loads from goal_profiles.csv]
+    subgraph OVERRIDES["GB scenario overrides"]
+        GB1[GB_1: travel 2.2 rating 0.1]
+        GB2[GB_2: rating 2.2 travel 0.45]
+        GB3[GB_3: skill 2.6 travel 0.5]
+        GB4[GB_4: sla 2.8 overtime 0.9]
+        GB5[GB_5: overtime 3.0 sla 1.1]
+        GB6[GB_6: from goal_profiles.csv]
     end
 
-    subgraph "Order processing order"
-        U[urgency sort:\nSLAFlag DESC → Priority DESC → TimeWindowEnd1 ASC]
+    subgraph ORDER["Processing order"]
+        U[SLAFlag DESC then Priority DESC then TimeWindowEnd1 ASC]
     end
 ```
 
@@ -709,12 +630,12 @@ graph TB
 
 ## 17. BackendConfig Parameters
 
-`BackendConfig` is a Python dataclass. All fields are exposed in the Streamlit sidebar.
+`BackendConfig` is a Python dataclass. All fields are in the Streamlit sidebar.
 
 ```mermaid
 graph TB
     CFG((BackendConfig)) --> CORE[Core]
-    CFG --> HYB[Hybrid / Adaptive]
+    CFG --> HYB[Hybrid and Adaptive]
     CFG --> OSRM_G[OSRM]
     CFG --> PYVRP_G[PyVRP]
     CFG --> ORT_G[OR-Tools]
@@ -751,8 +672,7 @@ graph TB
     ORT_G --> OR2[ortools_allow_drop_orders = True]
 
     ESRI_G --> ES1[esri_portal_url]
-    ESRI_G --> ES2[esri_username]
-    ESRI_G --> ES3[esri_travel_mode = Driving Time]
+    ESRI_G --> ES2[esri_travel_mode = Driving Time]
 
     style CFG fill:#E1F5EE,stroke:#0F6E56,color:#085041
     style CORE fill:#E6F1FB,stroke:#185FA5,color:#0C447C
@@ -766,56 +686,39 @@ graph TB
 
 Tested on 150 orders / 20 routes / 18 scenarios from the 40,000-order dataset.
 
-```mermaid
-graph LR
-    subgraph "Average distance km — zero-violation backends only"
-        D1["OR-Tools EA ████████████████████ 235 km  WINNER"]
-        D2["OR-Tools    ████████████████████ 237 km"]
-        D3["Esri        ███████████████████  227 km  drops 8 orders"]
-        D4["Adaptive    ██████████████████████████████  357 km"]
-        D5["Hybrid      ████████████████████████████████████  425 km"]
-        D6["Greedy      █████████████████████████████████  389 km  + violations"]
-    end
-```
+| Backend | Assigned | Dist km avg | Late min | OT min | Runtime s | Violations |
+|---|---|---|---|---|---|---|
+| **OR-Tools EA** | **150** | **235** | **0** | **0** | **770** | **None — WINNER** |
+| OR-Tools | 150 | 237 | 0 | 0 | 868 | None |
+| Esri | 142 | 227 | 2 | 0 | 973 | Rare · drops 8 orders |
+| Adaptive | 150 | 357 | 0 | 0 | 6472 | None · very slow |
+| Hybrid | 150 | 425 | 0 | 0 | 1790 | None |
+| Greedy | 150 | 389 | 12837 | 2566 | 22 | High |
+| PyVRP | 150 | 114 | 7471 | 3923 | 545 | High · ignores TW |
+| OSRM | 150 | 517 | 13657 | 2904 | 4949 | High |
+
+### OR-Tools EA vs OR-Tools — head to head
 
 ```mermaid
 graph LR
-    subgraph "Total runtime seconds — all 18 scenarios"
-        R1["Greedy       ▌ 22 s"]
-        R2["PyVRP        ████████ 545 s"]
-        R3["OR-Tools EA  ███████████ 770 s  WINNER"]
-        R4["OR-Tools     ████████████ 868 s"]
-        R5["Esri         █████████████ 973 s"]
-        R6["Hybrid       ████████████████████████ 1790 s"]
-        R7["OSRM         ████████████████████████████████████████████████████████████████ 4949 s"]
-        R8["Adaptive     ████████████████████████████████████████████████████████████████████████████████████████████ 6472 s"]
-    end
-```
-
-### Head-to-head: OR-Tools EA vs plain OR-Tools
-
-```mermaid
-graph LR
-    subgraph "OR-Tools plain"
+    subgraph PLAIN["OR-Tools plain"]
         P1[BASE: 233.2 km]
         P2[EAS avg: 233.4 km]
         P3[RT avg: 234.6 km]
         P4[GB avg: 243.2 km]
         P5[Runtime: 868 s]
         P6[Late min: 0]
-        P7[OT min: 0]
-        P8[Assigned: 150/150]
+        P7[Assigned: 150 of 150]
     end
 
-    subgraph "OR-Tools EA — WINNER"
-        E1[BASE: 231.8 km  ▼ 1.4km]
-        E2[EAS avg: 232.8 km  ▼ 0.6km]
-        E3[RT avg: 232.1 km  ▼ 2.5km]
-        E4[GB avg: 239.8 km  ▼ 3.4km]
-        E5[Runtime: 770 s  ▼ 11%]
+    subgraph EA["OR-Tools EA — WINNER"]
+        E1[BASE: 231.8 km minus 1.4 km]
+        E2[EAS avg: 232.8 km minus 0.6 km]
+        E3[RT avg: 232.1 km minus 2.5 km]
+        E4[GB avg: 239.8 km minus 3.4 km]
+        E5[Runtime: 770 s minus 11 pct]
         E6[Late min: 0]
-        E7[OT min: 0]
-        E8[Assigned: 150/150]
+        E7[Assigned: 150 of 150]
     end
 
     style E1 fill:#EAF3DE,stroke:#3B6D11,color:#27500A
@@ -831,31 +734,31 @@ graph LR
 
 ```mermaid
 flowchart LR
-    subgraph "One-time setup"
+    subgraph SETUP["One-time setup"]
         S1[git clone repo]
         --> S2[python -m venv vrp\nsource vrp/bin/activate]
         --> S3[pip install -r requirements.txt\npip install google-generativeai]
         --> S4[Get free Gemini key\naistudio.google.com]
-        --> S5[export GOOGLE_API_KEY=AIza...\necho to ~/.bashrc for persistence]
+        --> S5[export GOOGLE_API_KEY equals AIza\nadd to .bashrc for persistence]
     end
 
-    subgraph "Run"
+    subgraph RUN["Run"]
         R1[streamlit run app.py\n--server.port 8504]
-        --> R2[open localhost:8504\nWSL: use Network URL]
-        --> R3[Upload 5 CSV files\nor auto-load synthetic_data/]
+        --> R2[open localhost:8504\nWSL: use Network URL shown in terminal]
+        --> R3[Upload 5 CSV files\nor auto-load synthetic_data folder]
         --> R4[Select backends\nclick Run comparison]
         --> R5[Open AI Agent tab\ntype or click quick actions]
     end
 
-    subgraph "Artifact output"
-        A1[notebook_artifacts/\n{backend_name}/\nvrp_scenario_results_full.xlsx\nrun_meta.json\nmaps_html/\nmaps_png/]
+    subgraph OUT["Artifact output"]
+        A1[notebook_artifacts\nbackend_name folder\nvrp_scenario_results_full.xlsx\nrun_meta.json\nmaps_html\nmaps_png]
     end
 
     S5 --> R1
     R4 --> A1
 
-    subgraph "Free tier limits"
-        F1[Gemini 2.0 Flash\n1500 req/day\n15 RPM\nno credit card]
+    subgraph FREE["Free tier"]
+        F1[Gemini 2.0 Flash\n1500 req per day\n15 RPM\nno credit card needed]
     end
 ```
 
@@ -863,28 +766,27 @@ flowchart LR
 
 ```mermaid
 graph LR
-    subgraph "Core"
+    subgraph CORE["Core"]
         streamlit
         pandas
         numpy
         plotly
         folium
-        streamlit-folium
         openpyxl
     end
 
-    subgraph "Solvers"
+    subgraph SOLVERS["Solvers"]
         ortools
         pyvrp
     end
 
-    subgraph "Agentic AI"
-        google-generativeai
+    subgraph AI["Agentic AI"]
+        google_generativeai[google-generativeai]
     end
 
-    subgraph "Optional"
-        arcgis["arcgis (Esri backend)"]
-        requests["requests (OSRM backend)"]
+    subgraph OPT["Optional"]
+        arcgis
+        requests
     end
 ```
 
@@ -894,12 +796,12 @@ graph LR
 
 | Decision | Alternative considered | Why this choice |
 |---|---|---|
-| Gemini 2.0 Flash for agent | Claude Sonnet, GPT-4o | Free tier (1,500/day), no card needed, strong function-calling |
+| Gemini 2.0 Flash for agent | Claude Sonnet, GPT-4o | Free tier 1500 per day, no card needed, strong function-calling |
 | Split-solve for OR-Tools EA | Pin locked stops inside model | 130+ zero-slack constraints make PATH_CHEAPEST_ARC infeasible |
-| Greedy fallback after OR-Tools | Reject if any unassigned | Guarantees 150/150 always, fallback rarely triggers |
+| Greedy fallback after OR-Tools | Reject if any unassigned | Guarantees 150 of 150 always, fallback rarely triggers |
 | Locked prefix mechanism | Full re-solve every scenario | Preserves in-progress routes, reduces search space, faster runtime |
 | Haversine distance | OSRM for all backends | OSRM public demo is rate-limited; haversine is consistent baseline |
-| `ortools_allow_drop_orders=True` | Hard-assign all orders | Disjunction prizes improve solution quality; greedy fallback catches drops |
+| ortools_allow_drop_orders True | Hard-assign all orders | Disjunction prizes improve quality; greedy fallback catches drops |
 | 18 fixed scenarios | User-defined mutations | Reproducible benchmarks enable fair cross-backend comparison |
 
 ---
