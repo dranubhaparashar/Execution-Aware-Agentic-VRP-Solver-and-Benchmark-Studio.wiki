@@ -30,28 +30,29 @@
 
 Three-layer architecture: UI, Orchestration, and Solver.
 
+
 ```mermaid
 graph TB
-    U([User]) --> ST[Streamlit app.py\n6 tabs · artifact IO]
-    EV([Reactive Events\nsick · urgent · cancel]) --> ST
+    U([User]) -->|plain English / click| ST[Streamlit app.py<br/>6 tabs · progress callbacks · artifact I/O]
+    EV([Real-time events<br/>sick · urgent · cancel · shift]) -->|reactive trigger| ST
 
-    ST --> ORC[VRPOrchestrator\nvrp_agent.py\nGemini 2.0 Flash FREE]
-    ST --> CBS[compare_backends.py\n8 solver backends]
+    ST -->|BackendConfig + inputs| ORC[VRPOrchestrator<br/>vrp_agent.py<br/>Gemini 2.0 Flash · FREE]
+    ST -->|run_backend_suite| CBS[compare_backends.py<br/>8 solver backends · 5,438 lines]
 
-    ORC --> CBS
-    ORC --> STORE[(agent.results\nin-memory store)]
-    CBS --> STORE
+    ORC -->|function-calling tool calls| CBS
+    ORC -->|reads existing bundles| STORE[(agent.results<br/>in-memory store)]
+    CBS -->|_build_common_bundle| STORE
 
-    CBS --> BE[base_engine.py\nIntakeAgent · PolicyAgent\nAssignmentAgent · ScenarioAgent\nExplainAgent]
+    CBS -->|calls agents| BE[base_engine.py<br/>IntakeAgent · PolicyAgent<br/>AssignmentAgent · ScenarioAgent<br/>ExplainAgent]
 
-    STORE --> ST
-    CBS --> XL[Excel xlsx]
-    CBS --> ART[notebook artifacts]
+    STORE -->|display| ST
+    CBS -->|build_compare_excel| XL[/Excel .xlsx\]
+    CBS -->|save_backend_artifacts| ART[/notebook_artifacts/\]
 
     style ORC fill:#E1F5EE,stroke:#0F6E56,color:#085041
     style CBS fill:#E6F1FB,stroke:#185FA5,color:#0C447C
-    style BE fill:#EEEDFE,stroke:#534AB7,color:#3C3489
-    style ST fill:#EAF3DE,stroke:#3B6D11,color:#27500A
+    style BE  fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    style ST  fill:#EAF3DE,stroke:#3B6D11,color:#27500A
 ```
 
 ---
