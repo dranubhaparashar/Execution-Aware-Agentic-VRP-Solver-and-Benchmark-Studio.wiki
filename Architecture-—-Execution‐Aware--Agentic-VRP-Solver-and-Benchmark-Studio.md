@@ -1,4 +1,3 @@
-
 > Full system architecture with Mermaid diagrams covering every layer: data ingestion, agent system, solver backends, agentic AI orchestration, scenario engine, output pipeline, and deployment.
 
 ---
