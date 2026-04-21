@@ -217,45 +217,45 @@ Five agents handle distinct responsibilities. They are instantiated once per bac
 classDiagram
     class IntakeAgent {
         +validate_inputs(orders, routes, depots, accounts) dict
-        +returns: order_count, route_count, depot_count, account_count
-        +raises: RuntimeError if required columns missing
+        +order_count int
+        +route_count int
+        +depot_count int
     }
 
     class PolicyAgent {
         +weights_for_order(order, goal_profiles_df) dict
-        +goal_weights(goal_profiles_df, profile_name, override) dict
-        +defaults: travel=1.0 rating=0.4 sla=0.6 overtime=0.5 skill=0.9 priority=0.4
-        +strict_skill_bias: clamps skill >= 0.95
+        +goal_weights(profile_name, override) dict
+        +travel float
+        +rating float
+        +sla float
+        +overtime float
+        +skill float
+        +priority float
     }
 
     class AssignmentAgent {
         +assign_orders(orders, routes, depots, config) bundle
-        +_score_route(order, route, weights) float
-        +_nearest_neighbour_sequence(stops) list
-        +_two_opt(route_stops) list
-        +urgency_sort: SLAFlag DESC, Priority DESC, TW_End ASC
+        +score_route(order, route, weights) float
+        +nearest_neighbour_sequence(stops) list
+        +two_opt(route_stops) list
     }
 
     class ScenarioAgent {
         +apply(scenario_key, orders, routes) tuple
-        +_eas_1(orders, routes) shifts time windows
-        +_eas_2(orders) extends ServiceTime
-        +_eas_3(orders) changes PreferredDepot
-        +_eas_4(orders) downstream cascade
-        +_rt_1(orders) inject urgent order
-        +_rt_2(orders) drop top-priority order
-        +_rt_3(orders) duration changes x1.35
-        +_rt_4(routes) shift delay +90min
-        +_rt_5(orders) shrink location hours
-        +_rt_6(routes) drop top-rated route
-        +_rt_7(orders, routes) combined EAS+RT
-        +_gb_1_to_6(orders, routes) override weights
+        +eas_1(orders, routes) tuple
+        +eas_2(orders) DataFrame
+        +eas_3(orders) DataFrame
+        +rt_1(orders) DataFrame
+        +rt_2(orders) DataFrame
+        +rt_3(orders) DataFrame
+        +rt_4(routes) DataFrame
+        +rt_6(routes) DataFrame
+        +rt_7(orders, routes) tuple
     }
 
     class ExplainAgent {
-        +actions_for(scenario_key) list[str]
-        +_ACTION_MAP: dict[str, list[str]]
-        +returns: human-readable descriptions per scenario
+        +actions_for(scenario_key) list
+        +ACTION_MAP dict
     }
 
     AssignmentAgent --> PolicyAgent : uses weights
@@ -269,65 +269,38 @@ classDiagram
 The `DEFAULT_SCENARIOS` list drives all 18 runs. Each backend iterates over this list.
 
 ```mermaid
-mindmap
-  root((18 Scenarios))
-    BASE
-      Baseline impacted-subset solve
-      No mutation applied
-    EAS - Execution-Aware
-      EAS_1
-        TimeWindow shifted +60 min
-        Top-priority order
-      EAS_2
-        ServiceTime +40 min
-        Top-priority order
-      EAS_3
-        PreferredDepot changed
-        Priority raised to 5
-      EAS_4
-        ServiceTime +30 on order 1
-        TimeWindow +45 on order 2
-    RT - Real-Time
-      RT_1
-        Inject urgent order
-        Priority=5 SLAFlag=1 2hr window
-      RT_2
-        Drop top-priority order
-        Cancellation scenario
-      RT_3
-        ServiceTime x1.35
-        Applied to 3 orders
-      RT_4
-        EarliestStart +90 min
-        MaxOrderCount minus 6
-      RT_5
-        TimeWindowEnd = Start+90min
-        3 orders affected
-      RT_6
-        Drop top-rated route
-        Technician sick scenario
-      RT_7
-        EAS_2 + EAS_1 + RT_4 combined
-        All scenarios in real-time
-    GB - Goal-Based
-      GB_1
-        travel=2.2 rating=0.1
-        Minimize travel time
-      GB_2
-        rating=2.2 travel=0.45
-        Prefer rated technicians
-      GB_3
-        skill=2.6 travel=0.5
-        Prefer specialised
-      GB_4
-        sla=2.8 overtime=0.9
-        Maximize SLA adherence
-      GB_5
-        overtime=3.0 sla=1.1
-        Reduce overtime
-      GB_6
-        Uses goal_profiles.csv
-        Customer-defined weights
+graph TB
+    ROOT((18 Scenarios)) --> BASE_GRP[BASE]
+    ROOT --> EAS_GRP[EAS<br/>Execution-Aware]
+    ROOT --> RT_GRP[RT<br/>Real-Time]
+    ROOT --> GB_GRP[GB<br/>Goal-Based]
+
+    BASE_GRP --> B1[BASE<br/>Baseline solve<br/>No mutation]
+
+    EAS_GRP --> E1[EAS_1<br/>TimeWindow shifted +60 min]
+    EAS_GRP --> E2[EAS_2<br/>ServiceTime +40 min]
+    EAS_GRP --> E3[EAS_3<br/>PreferredDepot changed<br/>Priority raised to 5]
+    EAS_GRP --> E4[EAS_4<br/>Downstream cascade]
+
+    RT_GRP --> R1[RT_1<br/>Inject urgent order<br/>Priority=5 SLAFlag=1]
+    RT_GRP --> R2[RT_2<br/>Drop top-priority order<br/>Cancellation]
+    RT_GRP --> R3[RT_3<br/>ServiceTime x1.35<br/>3 orders]
+    RT_GRP --> R4[RT_4<br/>Shift start +90 min<br/>Capacity -6]
+    RT_GRP --> R5[RT_5<br/>Location hours shrink<br/>3 orders]
+    RT_GRP --> R6[RT_6<br/>Drop top-rated route<br/>Technician sick]
+    RT_GRP --> R7[RT_7<br/>EAS2 + EAS1 + RT4<br/>Combined]
+
+    GB_GRP --> G1[GB_1<br/>travel=2.2<br/>Minimize travel]
+    GB_GRP --> G2[GB_2<br/>rating=2.2<br/>Prefer rated techs]
+    GB_GRP --> G3[GB_3<br/>skill=2.6<br/>Prefer specialised]
+    GB_GRP --> G4[GB_4<br/>sla=2.8<br/>Maximize SLA]
+    GB_GRP --> G5[GB_5<br/>overtime=3.0<br/>Reduce overtime]
+    GB_GRP --> G6[GB_6<br/>Customer weights<br/>goal_profiles.csv]
+
+    style ROOT fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    style EAS_GRP fill:#E6F1FB,stroke:#185FA5,color:#0C447C
+    style RT_GRP fill:#FAEEDA,stroke:#854F0B,color:#633806
+    style GB_GRP fill:#EAF3DE,stroke:#3B6D11,color:#27500A
 ```
 
 ---
@@ -439,54 +412,53 @@ flowchart TD
 ```mermaid
 classDiagram
     class VRPOrchestrator {
-        +inputs: Dict[str, DataFrame]
-        +config: BackendConfig
-        +results: Dict[str, Any]
-        +progress_cb: Callable
-        -_chat_session: ChatSession
-        -_tool_calls_log: List[dict]
-        -_genai: GenerativeModel
-        -_model: GenerativeModel
-
+        +inputs Dict
+        +config BackendConfig
+        +results Dict
+        +progress_cb Callable
+        -chat_session ChatSession
+        -tool_calls_log List
+        -genai GenerativeModel
+        -model GenerativeModel
         +chat(user_message) str
         +handle_event(scenario_key, reason) str
         +autonomous_improve(backend_name) str
         +reset_conversation() void
         +get_tool_calls_log() list
-
-        -_run_agent_loop(user_message) str
-        -_build_system_prompt() str
-        -_build_gemini_tools() list
-        -_dispatch_tool(name, input) Any
-
-        -_tool_get_scenario_list() dict
-        -_tool_explain_scenario(scenario_key) dict
-        -_tool_analyze_results(backend_name, scenario_key) dict
-        -_tool_detect_violations(backend_name, scenario_key, type) dict
-        -_tool_compare_backends(scenario_key, priority) dict
-        -_tool_suggest_config(goal, current_backend) dict
-        -_tool_run_backend(backend_name, config_overrides) dict
-        -_tool_trigger_reoptimization(backend_name, reason, scenario_key) dict
+        -run_agent_loop(user_message) str
+        -build_system_prompt() str
+        -build_gemini_tools() list
+        -dispatch_tool(name, input) Any
+        -tool_get_scenario_list() dict
+        -tool_explain_scenario(key) dict
+        -tool_analyze_results(backend, scenario) dict
+        -tool_detect_violations(backend, scenario) dict
+        -tool_compare_backends(scenario, priority) dict
+        -tool_suggest_config(goal, backend) dict
+        -tool_run_backend(backend, config) dict
+        -tool_trigger_reoptimization(backend, reason) dict
     }
 
     class SCENARIO_META {
         +18 scenario entries
-        +keys: id, label, area, mutation
+        +id string
+        +label string
+        +area string
+        +mutation string
     }
 
     class CONFIG_SUGGESTIONS {
-        +reduce_distance
-        +eliminate_violations
-        +faster_runtime
-        +more_assignments
-        +reduce_routes
-        +reasoning per goal
+        +reduce_distance dict
+        +eliminate_violations dict
+        +faster_runtime dict
+        +more_assignments dict
+        +reduce_routes dict
     }
 
     class TOOLS {
         +8 tool definitions
-        +Anthropic JSON Schema format
-        +converted to Gemini FunctionDeclaration
+        +JSON Schema format
+        +Gemini FunctionDeclaration
     }
 
     VRPOrchestrator --> SCENARIO_META : reads
@@ -741,51 +713,52 @@ graph TB
 `BackendConfig` is a Python dataclass. All fields are exposed in the Streamlit sidebar.
 
 ```mermaid
-mindmap
-  root((BackendConfig))
-    Core
-      speed_kmph = 35.0
-      use_two_opt = True
-      strict_skill_bias = True
-      random_seed = 42
-      max_orders = 350
-      max_routes = 24
-      depot_focus = None
-      sample_by_priority = True
-      fast_mode = True
-    Hybrid / Adaptive
-      hybrid_candidate_routes = 10
-      hybrid_frontier_size = 28
-      hybrid_local_search_passes = 4
-      hybrid_max_hard_late_minutes = 30.0
-      hybrid_shift_buffer_minutes = 15.0
-      hybrid_no_improve_rounds = 4
-      hybrid_compact_passes = 3
-      hybrid_compact_route_limit = 10
-      hybrid_global_relocate_passes = 3
-      hybrid_global_swap_passes = 2
-      hybrid_route_activation_penalty = 42.0
-      hybrid_travel_focus_weight = 1.55
-      hybrid_distance_focus_weight = 0.55
-      hybrid_require_zero_late_overtime = True
-    OSRM
-      osrm_base_url = router.project-osrm.org
-      osrm_profile = driving
-      osrm_timeout = 20
-      osrm_auto_reduce = True
-      osrm_demo_max_orders = 30
-      osrm_demo_max_routes = 6
-    PyVRP
-      pyvrp_max_runtime_seconds = 5
-      pyvrp_allow_drop_orders = False
-    OR-Tools
-      ortools_max_runtime_seconds = 5
-      ortools_allow_drop_orders = True
-    Esri
-      esri_portal_url = ""
-      esri_username = ""
-      esri_password = ""
-      esri_travel_mode = Driving Time
+graph TB
+    CFG((BackendConfig)) --> CORE[Core]
+    CFG --> HYB[Hybrid / Adaptive]
+    CFG --> OSRM_G[OSRM]
+    CFG --> PYVRP_G[PyVRP]
+    CFG --> ORT_G[OR-Tools]
+    CFG --> ESRI_G[Esri]
+
+    CORE --> C1[speed_kmph = 35.0]
+    CORE --> C2[use_two_opt = True]
+    CORE --> C3[strict_skill_bias = True]
+    CORE --> C4[random_seed = 42]
+    CORE --> C5[max_orders = 350]
+    CORE --> C6[max_routes = 24]
+    CORE --> C7[depot_focus = None]
+    CORE --> C8[sample_by_priority = True]
+
+    HYB --> H1[hybrid_candidate_routes = 10]
+    HYB --> H2[hybrid_frontier_size = 28]
+    HYB --> H3[hybrid_local_search_passes = 4]
+    HYB --> H4[hybrid_max_hard_late_minutes = 30.0]
+    HYB --> H5[hybrid_route_activation_penalty = 42.0]
+    HYB --> H6[hybrid_compact_passes = 3]
+    HYB --> H7[hybrid_global_relocate_passes = 3]
+    HYB --> H8[hybrid_global_swap_passes = 2]
+    HYB --> H9[hybrid_require_zero_late_overtime = True]
+
+    OSRM_G --> O1[osrm_base_url = router.project-osrm.org]
+    OSRM_G --> O2[osrm_profile = driving]
+    OSRM_G --> O3[osrm_auto_reduce = True]
+    OSRM_G --> O4[osrm_demo_max_orders = 30]
+
+    PYVRP_G --> PV1[pyvrp_max_runtime_seconds = 5]
+    PYVRP_G --> PV2[pyvrp_allow_drop_orders = False]
+
+    ORT_G --> OR1[ortools_max_runtime_seconds = 5]
+    ORT_G --> OR2[ortools_allow_drop_orders = True]
+
+    ESRI_G --> ES1[esri_portal_url]
+    ESRI_G --> ES2[esri_username]
+    ESRI_G --> ES3[esri_travel_mode = Driving Time]
+
+    style CFG fill:#E1F5EE,stroke:#0F6E56,color:#085041
+    style CORE fill:#E6F1FB,stroke:#185FA5,color:#0C447C
+    style HYB fill:#EEEDFE,stroke:#534AB7,color:#3C3489
+    style ORT_G fill:#EAF3DE,stroke:#3B6D11,color:#27500A
 ```
 
 ---
@@ -795,19 +768,29 @@ mindmap
 Tested on 150 orders / 20 routes / 18 scenarios from the 40,000-order dataset.
 
 ```mermaid
-xychart-beta
-    title "Average distance km by backend (lower = better among zero-violation backends)"
-    x-axis ["OR-Tools EA", "OR-Tools", "Esri", "Adaptive", "Hybrid", "Greedy"]
-    y-axis "km" 0 --> 450
-    bar [235, 237, 227, 357, 425, 389]
+graph LR
+    subgraph "Average distance km — zero-violation backends only"
+        D1["OR-Tools EA ████████████████████ 235 km  WINNER"]
+        D2["OR-Tools    ████████████████████ 237 km"]
+        D3["Esri        ███████████████████  227 km  drops 8 orders"]
+        D4["Adaptive    ██████████████████████████████  357 km"]
+        D5["Hybrid      ████████████████████████████████████  425 km"]
+        D6["Greedy      █████████████████████████████████  389 km  + violations"]
+    end
 ```
 
 ```mermaid
-xychart-beta
-    title "Total runtime seconds — all 18 scenarios (lower = faster)"
-    x-axis ["Greedy", "PyVRP", "OR-Tools EA", "OR-Tools", "Esri", "Hybrid", "OSRM", "Adaptive"]
-    y-axis "seconds" 0 --> 7000
-    bar [22, 545, 770, 868, 973, 1790, 4949, 6472]
+graph LR
+    subgraph "Total runtime seconds — all 18 scenarios"
+        R1["Greedy       ▌ 22 s"]
+        R2["PyVRP        ████████ 545 s"]
+        R3["OR-Tools EA  ███████████ 770 s  WINNER"]
+        R4["OR-Tools     ████████████ 868 s"]
+        R5["Esri         █████████████ 973 s"]
+        R6["Hybrid       ████████████████████████ 1790 s"]
+        R7["OSRM         ████████████████████████████████████████████████████████████████ 4949 s"]
+        R8["Adaptive     ████████████████████████████████████████████████████████████████████████████████████████████ 6472 s"]
+    end
 ```
 
 ### Head-to-head: OR-Tools EA vs plain OR-Tools
