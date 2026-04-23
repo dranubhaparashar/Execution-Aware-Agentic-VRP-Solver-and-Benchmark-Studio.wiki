@@ -579,6 +579,14 @@ Every backend returns the same dict from `_build_common_bundle()`.
 4. Handles all 18 scenarios including all real-time events
 
 ---
+## Project Links
 
-*Benchmark file: `vrp_backend_compare__23___1_.xlsx`*
+Explore the project here:
+
+- **GitHub:** [Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio](https://github.com/dranubhaparashar/Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio/tree/main)
+- **Hugging Face Demo:** [Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio](https://huggingface.co/spaces/AnubhaParashar/Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio)
+- **YouTube Demo:** [Watch here](https://www.youtube.com/watch?v=FqVuVjW20yo)
+
+
+*Benchmark file: `vrp_backend_compare.xlsx`*
 *Generated for [github.com/dranubhaparashar/Execution-Aware-VRP-Solver-and-Benchmark-Studio](https://github.com/dranubhaparashar/Execution-Aware-VRP-Solver-and-Benchmark-Studio)*
