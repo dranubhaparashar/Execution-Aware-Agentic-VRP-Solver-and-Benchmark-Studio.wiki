@@ -806,5 +806,11 @@ graph LR
 | 18 fixed scenarios | User-defined mutations | Reproducible benchmarks enable fair cross-backend comparison |
 
 ---
+## Project Links
+
+Explore the project here:
+
+- **GitHub:** [Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio](https://github.com/dranubhaparashar/Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio/tree/main)
+- **Hugging Face Demo:** [Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio](https://huggingface.co/spaces/AnubhaParashar/Execution-Aware-Agentic-VRP-Solver-and-Benchmark-Studio)
 
 *Generated for [github.com/dranubhaparashar/Execution-Aware-VRP-Solver-and-Benchmark-Studio](https://github.com/dranubhaparashar/Execution-Aware-VRP-Solver-and-Benchmark-Studio)*
