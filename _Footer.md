@@ -13,8 +13,8 @@
 
 **Architecture & Comparison:**
 - [📐 Architecture](./Architecture-—-Execution‐Aware--Agentic-VRP-Solver-and-Benchmark-Studio)
-- [📊 Complete 8-Algorithm Comparison](./Complete-8-Algorithm-Comparison)
-- [🔧 Execution-Aware VRP Solver — Complete Technical Specification](./Execution-Aware-VRP-Solver-—-Complete-Technical-Specification)
+- [📊 Complete 8‐Algorithm Comparison — Execution‐Aware VRP Studio](./Complete-8‐Algorithm-Comparison-—-Execution‐Aware-VRP-Studio)
+- [🔧 Execution‐Aware VRP Solver — Complete Technical Specification](./Execution‐Aware-VRP-Solver-—-Complete-Technical-Specification)
 
 **Function Reference (per source file):**
 - [📄 app.py](./app.py) · [📄 base_engine.py](./base_engine.py) · [📄 compare_backends.py](./compare_backends.py) · [📄 vrp_agent.py](./vrp_agent.py)
